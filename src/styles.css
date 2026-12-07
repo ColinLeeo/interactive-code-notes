@@ -1,0 +1,325 @@
+@font-face {
+  font-family: CodeStudyJB;
+  src: url(data:font/woff2;base64,FONT_WOFF2) format("woff2");
+  font-display: swap;
+}
+.workspace-leaf-content .view-content.cs-reader {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  --cs-bg: #fff;
+  --cs-ui: #f7f8fa;
+  --cs-line: #e4e5e8;
+  --cs-text: #1e1f22;
+  --cs-muted: #707480;
+  --cs-active: #f0f6ff;
+  --cs-sel: #cfe1ff;
+  --cs-kw: #0033b3;
+  --cs-num: #1750eb;
+  --cs-str: #067d17;
+  --cs-doc: #008000;
+  --cs-comment: #828282;
+  --cs-decl: #00627a;
+  --cs-meta: #987600;
+  --cs-link: #2561bf;
+  --cs-field: #871094;
+  color: var(--cs-text);
+  background: var(--cs-bg);
+  container-type: inline-size;
+}
+.workspace-leaf-content .view-content.cs-reader.cs-dark {
+  --cs-bg: #1e1f22;
+  --cs-ui: #2b2d30;
+  --cs-line: #393b40;
+  --cs-text: #bcbec4;
+  --cs-muted: #9699a3;
+  --cs-active: #26282e;
+  --cs-sel: #294468;
+  --cs-kw: #cf8e6d;
+  --cs-num: #2aacb8;
+  --cs-str: #6aab73;
+  --cs-doc: #629755;
+  --cs-comment: #888d95;
+  --cs-decl: #56a8f5;
+  --cs-meta: #b3ae60;
+  --cs-link: #87aeff;
+  --cs-field: #c77dbb;
+}
+.cs-reader .cs-bar,
+.cs-reader .cs-status,
+.cs-reader .cs-sheet-head {
+  display: flex;
+  align-items: center;
+  background: var(--cs-ui);
+  gap: 4px;
+  padding: 3px 8px;
+  flex: none;
+  border-bottom: 1px solid var(--cs-line);
+  color: var(--cs-muted);
+  font-size: var(--font-ui-small);
+}
+.cs-path {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0 8px;
+  direction: rtl;
+  text-align: left;
+}
+.cs-reader button.clickable-icon,
+.cs-reader .cs-lens button,
+.cs-reader .cs-entry button,
+.cs-reader button.cs-symbol {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  height: auto;
+  padding: 3px 5px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cs-reader button.clickable-icon:hover,
+.cs-reader button.cs-symbol:hover {
+  background: var(--cs-line);
+}
+.cs-reader button:disabled {
+  opacity: 0.4;
+}
+.cs-reader button svg {
+  width: 16px;
+  height: 16px;
+}
+.cs-reader .cs-status {
+  justify-content: space-between;
+  border-bottom: 0;
+  border-top: 1px solid var(--cs-line);
+  font-size: 12px;
+  min-height: 25px;
+  padding: 1px 10px;
+}
+.cs-status button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cs-status span {
+  white-space: nowrap;
+}
+.cs-editor {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.cs-reader .cs-editor .cm-editor {
+  height: 100%;
+  color: var(--cs-text);
+  background: var(--cs-bg);
+  font-family: CodeStudyJB, Menlo, monospace;
+  font-size: 14px;
+  outline: 0;
+  line-height: 1.52;
+  --font-monospace: CodeStudyJB, Menlo, monospace;
+}
+.cs-reader .cs-editor .cm-scroller {
+  font: inherit;
+  line-height: 1.52;
+  overflow: auto;
+  font-variant-ligatures: none;
+}
+.cs-reader .cm-content {
+  font: inherit;
+  caret-color: var(--cs-text);
+  padding: 7px 0 36vh;
+  tab-size: 2;
+}
+.cs-reader .cm-line {
+  padding: 0 12px;
+}
+.cs-reader .cm-gutters {
+  color: var(--cs-muted);
+  background: var(--cs-bg);
+  border-right: 1px solid var(--cs-line);
+  cursor: pointer;
+}
+.cs-reader .cm-gutterElement {
+  font-size: 0.93em;
+}
+.cs-reader .cm-lineNumbers .cm-gutterElement {
+  padding-right: 7px;
+}
+.cs-reader .cm-foldGutter {
+  width: 17px;
+}
+.cs-reader .cm-activeLine,
+.cs-reader .cm-activeLineGutter {
+  background-color: var(--cs-active);
+}
+.cs-reader .cm-cursor {
+  border-left: 2px solid var(--cs-text);
+}
+.cs-reader .cs-editor .cm-editor .cm-selectionBackground,
+.cs-reader .cs-editor .cm-editor.cm-focused .cm-selectionBackground {
+  background: var(--cs-sel);
+}
+.cs-reader .cm-content ::selection {
+  background: var(--cs-sel);
+}
+.cs-reader .cs-declaration {
+  color: var(--cs-decl);
+}
+.cs-reader .cs-native,
+.cs-reader .cs-call:hover {
+  color: var(--cs-link);
+  text-decoration: underline;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+.cs-reader .cs-call {
+  cursor: pointer;
+}
+.cs-gutter {
+  width: 23px;
+}
+.cs-marker {
+  color: var(--cs-link);
+  display: flex;
+  justify-content: center;
+  padding: 3px;
+}
+.cs-marker svg {
+  width: 15px;
+  height: 15px;
+}
+.cs-marker.cs-question {
+  color: #c18a32;
+}
+.cs-reader .cs-lens {
+  padding-left: 30px;
+  display: flex;
+  gap: 10px;
+  font: 12px/20px var(--font-interface);
+  color: var(--cs-muted);
+  user-select: none;
+}
+.cs-reader .cs-lens button {
+  padding: 0 2px;
+}
+.cs-reader .cs-lens button:hover,
+.cs-reader .cs-entry button:hover {
+  text-decoration: underline;
+  color: var(--cs-link);
+}
+.cs-sheet {
+  position: absolute;
+  right: 12px;
+  top: 44px;
+  z-index: 10;
+  max-width: calc(100% - 24px);
+  width: 440px;
+  max-height: calc(100% - 80px);
+  overflow: auto;
+  background: var(--cs-bg);
+  box-shadow: 0 6px 26px #151a292b;
+  border: 1px solid var(--cs-line);
+  border-radius: 7px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.cs-reader .cs-sheet-head {
+  position: sticky;
+  top: 0;
+  justify-content: space-between;
+}
+.cs-entry {
+  border-bottom: 1px solid var(--cs-line);
+  padding: 10px 14px;
+  line-height: 1.65;
+}
+.cs-note-text {
+  white-space: pre-wrap;
+}
+.cs-reader .cs-entry button {
+  color: var(--cs-link);
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+  margin: 3px 5px 0 0;
+}
+.cs-secondary {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cs-entry .cs-secondary {
+  color: var(--cs-muted);
+  display: block;
+}
+.cs-body {
+  width: 100%;
+  min-height: 124px;
+  resize: vertical;
+}
+.cs-fragment {
+  overflow: auto;
+  max-height: 160px;
+  white-space: pre;
+  background: var(--background-secondary);
+  padding: 8px;
+  font-size: 12px;
+}
+.cs-compose {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.cs-compose .mod-cta {
+  margin-left: auto;
+}
+.cs-empty {
+  padding: 2em;
+}
+@container (max-width:600px) {
+  .cs-reader .cs-editor .cm-editor {
+    font-size: 12px;
+  }
+  .cs-reader .cs-bar {
+    gap: 0;
+    padding: 3px;
+  }
+  .cs-reader .cm-line {
+    padding-left: 5px;
+  }
+  .cs-reader .cs-lens {
+    padding-left: 16px;
+  }
+  .cs-path {
+    margin: 0 2px;
+  }
+  .cs-reader .cs-status {
+    font-size: 11px;
+  }
+}
+.cs-reader .cs-field {
+  color: var(--cs-field);
+}
+.cs-reader .cs-javadoc,
+.cs-reader .cs-javadoc span {
+  color: var(--cs-doc);
+  font-style: italic;
+}
+.cs-reader .cs-javadoc .cs-native {
+  color: var(--cs-link);
+}
+.cs-reader .cs-indent {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--cs-line) 0 1px,
+    transparent 1px 2ch
+  );
+}
