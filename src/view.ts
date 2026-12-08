@@ -2,6 +2,7 @@ import {
   ItemView,
   Menu,
   Modal,
+  Platform,
   Notice,
   WorkspaceLeaf,
   setIcon,
@@ -47,6 +48,7 @@ import {
   relocate,
   link,
 } from "./core";
+import { ui, kindKey, kindLabel, annotationKinds, editorPhrases } from "./i18n";
 import type StudyPlugin from "./main";
 import { Picker, report, type Row } from "./main";
 // Existing workspace layouts restore tabs using this persisted view type.
@@ -116,10 +118,10 @@ class Hint extends WidgetType {
     const line = document.createElement("div");
     line.className = "cs-lens";
     if (this.count)
-      line.createEl("button", { text: this.count + " 条批注" }).onclick = () =>
-        this.owner.context(this.at);
+      line.createEl("button", { text: ui.annotations(this.count) }).onclick =
+        () => this.owner.context(this.at);
     if (this.docs)
-      line.createEl("button", { text: this.docs + " 篇关联笔记" }).onclick =
+      line.createEl("button", { text: ui.linkedNotes(this.docs) }).onclick =
         () => this.owner.context(this.at, true);
     return line;
   }
@@ -157,7 +159,10 @@ class Compose extends Modal {
   }
   onOpen() {
     this.setTitle(
-      "添加批注 · L" + this.a + (this.b > this.a ? "–" + this.b : ""),
+      ui.addAnnotation +
+        " · L" +
+        this.a +
+        (this.b > this.a ? "–" + this.b : ""),
     );
     const el = this.contentEl;
     el.createEl("pre", {
@@ -171,16 +176,16 @@ class Compose extends Modal {
       cls: "cs-body",
       attr: {
         rows: "5",
-        placeholder: "写下理解或疑问，可直接输入 [[笔记名]]…",
+        placeholder: ui.annotationPrompt,
       },
     });
     const row = el.createDiv({ cls: "cs-compose" }),
       kind = row.createEl("select");
-    for (const k of ["理解", "疑问", "约束", "评论"])
-      kind.createEl("option", { text: k });
-    const add = row.createEl("button", { text: "关联笔记" });
+    for (const k of annotationKinds)
+      kind.createEl("option", { text: ui[k], value: k });
+    const add = row.createEl("button", { text: ui.linkNote });
     add.onclick = () =>
-      new Picker(this.app, "查找已有笔记", (q) =>
+      new Picker(this.app, ui.findNote, (q) =>
         this.app.vault
           .getMarkdownFiles()
           .filter((f) => f.path.toLowerCase().includes(q))
@@ -191,7 +196,7 @@ class Compose extends Modal {
             run: () => {
               const path = this.app.metadataCache.fileToLinktext(
                 f,
-                "源码批注/",
+                this.v.p.annotationFile(this.path).note,
                 true,
               );
               body.setRangeText(
@@ -204,12 +209,15 @@ class Compose extends Modal {
             },
           })),
       ).open();
-    const save = row.createEl("button", { text: "保存批注", cls: "mod-cta" });
+    const save = row.createEl("button", {
+      text: ui.saveAnnotation,
+      cls: "mod-cta",
+    });
     save.onclick = async () => {
       if (save.disabled) return;
       save.disabled = true;
       try {
-        await this.v.p.save(
+        const saved = await this.v.p.save(
           this.path,
           this.snapshot,
           this.a,
@@ -219,7 +227,9 @@ class Compose extends Modal {
         );
         this.close();
         this.v.updateNotes();
-        new Notice("已保存到「源码批注」");
+        new Notice(
+          ui.savedTo(saved.note.slice(0, saved.note.lastIndexOf("/"))),
+        );
       } catch (e) {
         report(e);
       } finally {
@@ -267,7 +277,7 @@ export class StudyView extends ItemView {
     return TYPE;
   }
   getDisplayText() {
-    return this.path.split("/").pop() || "源码研读";
+    return this.path.split("/").pop() || ui.reader;
   }
   getIcon() {
     return "file-code-2";
@@ -344,7 +354,7 @@ export class StudyView extends ItemView {
     if (!valid) {
       el.createDiv({
         cls: "cs-empty",
-        text: "文件已移走、不在项目范围或超过 2 MiB。",
+        text: ui.unavailable,
       });
       return;
     }
@@ -352,16 +362,26 @@ export class StudyView extends ItemView {
     this.idx = parse(f.path, src);
     this.p.index.set(f.path, this.idx);
     const bar = el.createDiv({ cls: "cs-bar" });
-    tool(bar, "folder-open", "打开项目源码", () => this.p.choose());
-    this.previous = tool(bar, "arrow-left", "后退", () => this.step(-1));
-    this.next = tool(bar, "arrow-right", "前进", () => this.step(1));
+    tool(bar, "folder-open", ui.openProjectSource, () => this.p.choose());
+    this.previous = tool(bar, "arrow-left", ui.back, () => this.step(-1));
+    this.next = tool(bar, "arrow-right", ui.forward, () => this.step(1));
     bar.createSpan({ cls: "cs-path", text: f.path, title: f.path });
-    tool(bar, "list-tree", "文件结构 · ⌘F12", () => this.outline());
-    tool(bar, "search", "随处搜索 · 双击 Shift", () => this.p.search());
-    tool(bar, "message-square-plus", "添加批注 · ⌥Enter", () => this.write());
-    tool(bar, "notebook-tabs", "批注与关联笔记", () => this.context());
-    tool(bar, "link", "复制选区链接", () => this.copy());
-    tool(bar, "sun-moon", "切换代码配色", () =>
+    tool(
+      bar,
+      "list-tree",
+      ui.outline + (Platform.isMacOS ? " · ⌘F12" : " · Ctrl+F12"),
+      () => this.outline(),
+    );
+    tool(bar, "search", ui.searchEverywhere, () => this.p.search());
+    tool(
+      bar,
+      "message-square-plus",
+      ui.addAnnotation + (Platform.isMacOS ? " · ⌥Enter" : " · Alt+Enter"),
+      () => this.write(),
+    );
+    tool(bar, "notebook-tabs", ui.annotationsAndNotes, () => this.context());
+    tool(bar, "link", ui.copySelection, () => this.copy());
+    tool(bar, "sun-moon", ui.toggleTheme, () =>
       this.p.theme(!this.p.config.dark),
     );
     const host = el.createDiv({ cls: "cs-editor" });
@@ -375,6 +395,7 @@ export class StudyView extends ItemView {
         doc: src,
         extensions: [
           EditorState.readOnly.of(true),
+          EditorState.phrases.of(editorPhrases()),
           EditorView.editable.of(false),
           EditorView.contentAttributes.of({
             tabindex: "0",
@@ -461,25 +482,25 @@ export class StudyView extends ItemView {
               const menu = new Menu();
               menu.addItem((i) =>
                 i
-                  .setTitle("添加批注")
+                  .setTitle(ui.addAnnotation)
                   .setIcon("message-square-plus")
                   .onClick(() => this.write()),
               );
               menu.addItem((i) =>
                 i
-                  .setTitle("查看批注和关联笔记")
+                  .setTitle(ui.showAnnotations)
                   .setIcon("book-open")
                   .onClick(() => this.context()),
               );
               menu.addItem((i) =>
                 i
-                  .setTitle("复制源码链接")
+                  .setTitle(ui.copySourceLink)
                   .setIcon("link")
                   .onClick(() => this.copy()),
               );
               menu.addItem((i) =>
                 i
-                  .setTitle("跳到定义")
+                  .setTitle(ui.goToDefinition)
                   .onClick(() => this.definition(v.state.selection.main.head)),
               );
               menu.showAtMouseEvent(ev);
@@ -553,13 +574,13 @@ export class StudyView extends ItemView {
     if (!this.cm) return;
     const [a, b] = this.range(),
       sym = enclosing(this.idx.symbols, a);
-    this.badge.setText(sym?.name || "文件结构");
-    this.badge.title = sym?.signature || "文件结构";
+    this.badge.setText(sym?.name || ui.outline);
+    this.badge.title = sym?.signature || ui.outline;
     this.previous.disabled = !this.back.length;
     this.next.disabled = !this.forward.length;
     const lost = [...this.locs.values()].filter((x) => x === null).length;
     this.position.setText(
-      (lost ? lost + " 条待定位　" : "") +
+      (lost ? ui.pending(lost) + " · " : "") +
         (a === b
           ? a +
             ":" +
@@ -567,7 +588,8 @@ export class StudyView extends ItemView {
               this.cm.state.selection.main.head -
               this.cm.state.doc.lineAt(this.cm.state.selection.main.head).from)
           : "L" + a + "–" + b) +
-        "　UTF-8　只读",
+        " · UTF-8 · " +
+        ui.readOnly,
     );
   }
   locate(l: number, e: number, id?: string) {
@@ -576,7 +598,7 @@ export class StudyView extends ItemView {
       this.updateNotes();
       const n = [...this.locs].find(([r]) => r.id === id);
       if (!n || !n[1]) {
-        new Notice("原选区无法唯一定位，请对照批注原文。");
+        new Notice(ui.ambiguousAnchor);
         this.context();
         return;
       }
@@ -590,7 +612,7 @@ export class StudyView extends ItemView {
     const v = this.cm;
     if (!v) return;
     if (!Number.isSafeInteger(line) || line < 1 || line > v.state.doc.lines) {
-      new Notice("原行号已超出文件范围");
+      new Notice(ui.lineOutside);
       return;
     }
     if (remember) {
@@ -638,7 +660,10 @@ export class StudyView extends ItemView {
       marks.push(
         Decoration.mark({
           class: "cs-native",
-          attributes: { "data-cs-target": r.target, title: "打开 " + r.target },
+          attributes: {
+            "data-cs-target": r.target,
+            title: ui.openTarget(r.target),
+          },
         }).range(r.from, r.to),
       );
     const names = new Set(this.idx.symbols.map((s) => s.name)),
@@ -688,7 +713,11 @@ export class StudyView extends ItemView {
       if (n === null || seen.has(n)) continue;
       seen.add(n);
       const at = v.state.doc.line(n).from;
-      dots.add(at, at, new Dot(r.body.slice(0, 80), r.kind === "疑问"));
+      dots.add(
+        at,
+        at,
+        new Dot(r.body.slice(0, 80), kindKey(r.kind) === "question"),
+      );
     }
     const ref = this.p.related(this.path);
     for (const x of this.idx.symbols) {
@@ -733,7 +762,7 @@ export class StudyView extends ItemView {
   outline(seed = "") {
     new Picker(
       this.app,
-      "文件结构",
+      ui.outline,
       (q) =>
         this.idx.symbols
           .filter((x) => x.signature.toLowerCase().includes(q))
@@ -744,7 +773,7 @@ export class StudyView extends ItemView {
           )
           .map((x) => ({
             title: x.signature,
-            sub: (x.kind === "class" ? "类型" : "方法") + " · L" + x.line,
+            sub: (x.kind === "class" ? ui.type : ui.method) + " · L" + x.line,
             run: () => this.jump(x.line),
           })),
       seed,
@@ -759,7 +788,7 @@ export class StudyView extends ItemView {
     await navigator.clipboard.writeText(
       link(this.path, a, b, this.app.vault.getName()),
     );
-    new Notice("已复制 Markdown 源码链接");
+    new Notice(ui.copied);
   }
   hide() {
     this.sheet?.remove();
@@ -781,7 +810,7 @@ export class StudyView extends ItemView {
     head.createEl("strong", {
       text: (x?.name || this.getDisplayText()) + " · L" + line,
     });
-    tool(head, "x", "关闭", () => this.hide());
+    tool(head, "x", ui.close, () => this.hide());
     const near = (l: number) => (x ? x.line <= l && l <= x.end : l === line);
     const notes = () => {
       for (const [r, n] of [...this.locs].sort(
@@ -792,24 +821,24 @@ export class StudyView extends ItemView {
         part.createSpan({
           cls: "cs-secondary",
           text:
-            r.kind +
+            kindLabel(r.kind) +
             " · " +
             (n === null
-              ? "待重新定位"
+              ? ui.needsReview
               : "L" +
                 n +
                 (r.anchor.end > r.anchor.line
                   ? "–" + (n + r.anchor.end - r.anchor.line)
                   : "") +
-                (n !== r.anchor.line ? " · 已移动" : "")),
+                (n !== r.anchor.line ? " · " + ui.moved : "")),
         });
         part.createDiv({ text: r.body, cls: "cs-note-text" });
         if (n !== null)
-          part.createEl("button", { text: "定位代码" }).onclick = () => {
+          part.createEl("button", { text: ui.locate }).onclick = () => {
             this.hide();
             this.jump(n, n + r.anchor.end - r.anchor.line);
           };
-        part.createEl("button", { text: "打开批注原文" }).onclick = () =>
+        part.createEl("button", { text: ui.openAnnotation }).onclick = () =>
           void this.app.workspace.openLinkText(
             r.note + "#^cs-" + r.id,
             this.path,
@@ -836,10 +865,10 @@ export class StudyView extends ItemView {
           enclosing(this.idx.symbols, r.line)?.kind !== "method" ||
           x?.kind !== "method"
         )
-          add(r.target, r.line, "源码注释");
+          add(r.target, r.line, ui.sourceComment);
       for (const r of this.p.related(this.path))
         if (near(r.line) || r.line === 1 || x?.kind !== "method")
-          add(r.note, r.line, "笔记引用");
+          add(r.note, r.line, ui.noteReference);
     };
     if (docsFirst) {
       refs();
@@ -849,10 +878,10 @@ export class StudyView extends ItemView {
       refs();
     }
     const foot = panel.createDiv({ cls: "cs-entry" });
-    foot.createEl("button", { text: "＋ 添加批注" }).onclick = () =>
+    foot.createEl("button", { text: "+ " + ui.addAnnotation }).onclick = () =>
       this.write(line, line);
     if (x?.kind === "method")
-      foot.createEl("button", { text: "查看整个文件" }).onclick = () =>
+      foot.createEl("button", { text: ui.wholeFile }).onclick = () =>
         this.context(0);
     if (this.cm && this.contentEl.clientWidth < 930) {
       const pos = this.cm.coordsAtPos(this.cm.state.selection.main.head);

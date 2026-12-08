@@ -1,34 +1,41 @@
 # Interactive Code Notes
 
-Read source files in an Obsidian tab, attach Markdown notes to selected lines, and jump between the implementation and the notes that explain it.
+Read source code in Obsidian, annotate a selection and follow links between an implementation and the notes that explain it.
 
-[简体中文](README.zh-CN.md)
+[Simplified Chinese edition](README.zh-CN.md)
 
-## Try it
+## Get started
 
-1. Right-click a folder in your vault and choose **添加为源码项目** (Add source project). Select a Java, C/C++, JavaScript, TypeScript, JSX/TSX or Python file.
-2. Select a few lines, right-click and choose **添加批注** (Add annotation). Write your explanation and use **关联笔记** to link an existing note.
-3. Click the marker in the editor gutter to read the annotation again. Open the linked note and use **查看当前笔记关联的源码** (Show related source) to jump back to the code.
+1. Install and enable **Interactive Code Notes** from [Obsidian Community plugins](https://community.obsidian.md/plugins/interactive-code-notes).
+2. Right-click a folder in your vault, choose **Add as source project**, and open a source file. The plugin follows the Obsidian interface language. Chinese locales use Simplified Chinese. Other locales use English.
+3. Select the relevant lines, right-click **Add annotation**, enter an observation and use **Link note** to reference an existing note. Click **Save annotation**. The gutter marker reopens it.
+4. In the linked note, run **Show source linked to this note** to jump back to the selection.
 
-Commands and interface labels are currently in Simplified Chinese. The file outline, code folding and light and dark themes work in the desktop editor. Double-tap Shift in the reader to find indexed files, symbols, annotations and linked notes.
+## Link an explanation to code
 
-## Link a note and a source file
+Put a vault-relative reference such as `[[engine/Reader.java#L20-L24|page selection]]` next to the explanation in a Markdown note. Click it in reading view to open lines 20 through 24. At those lines, **Show linked notes** takes you back to the explanation. **Copy link to selection** in the reader generates a Markdown link to the current range. Source comments can also point to a note or heading with `[[Page selection#Decision]]`.
 
-A source comment can refer to a note with `[[Page selection]]`. In a note, use `[[engine/Reader.java#L20-L24|page selection]]` to refer to a range. The reader also has a toolbar button for copying a Markdown link to the current selection.
+Line references use fixed line numbers. An annotation created in the reader also stores the excerpt, surrounding lines and enclosing signature. The reader uses them to find the excerpt after edits and marks ambiguous matches for review. File moves and renames need manual follow-up.
 
-Annotations live in ordinary Markdown files under `源码批注/` in the vault. Each annotation stores the selected code, nearby lines and a method signature when available. After the source changes, the reader tries to locate the excerpt again. An ambiguous or changed excerpt is marked for review. File renames and moves require manual follow-up.
+## Generate a linked walkthrough with an AI assistant
 
-## Install
+The [companion skill](skills/interactive-code-notes/SKILL.md) guides an assistant to read the implementation, verify the line ranges, and write a note with links the plugin indexes in both directions. To use it with Codex, copy the entire [skill folder](skills/interactive-code-notes) into `~/.codex/skills/`, or extract the [skill archive](https://github.com/ColinLeeo/interactive-code-notes/releases/latest/download/interactive-code-notes-skill.zip) there. The plugin and the skill can be installed independently.
 
-Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/ColinLeeo/interactive-code-notes/releases/latest) into `.obsidian/plugins/interactive-code-notes/` in your vault, then enable **Interactive Code Notes** in Community plugins. The release also contains a zip with the same files.
+Example request in a vault with a registered source project:
 
-Users of the local **Code Study** prototype can disable it, enable Interactive Code Notes and select their source folders again. Existing Markdown annotations and old source links remain readable.
+> Use $interactive-code-notes to explain when Reader.nextPage skips an empty page. Save the explanation in Design/Page selection.md and link each branch to the lines that implement it.
 
-## Local data and development
+## Reader and storage
 
-The plugin runs on desktop and reads source files from the folders you select and Markdown references in your vault. Indexes are built in memory. Annotations and copied code excerpts are stored in your vault and follow your usual sync settings. The plugin works offline.
+The reader supports Java, C/C++, JavaScript, TypeScript, JSX/TSX and Python. Use the file outline to find declarations, double-tap Shift to search projects, or use the search panel to find text in the current file. Source files open read-only.
 
-With Node.js 22+ and pnpm installed, run:
+A new English-language vault stores annotation notes under `Code Annotations/`. Existing annotation folders and notes are reused after a language change. Edit the note body freely, keeping the excerpt, hidden markers and block ID intact. The plugin scans selected source folders and vault Markdown locally. The index is in memory. Code and notes follow your vault's sync settings.
+
+To upgrade from the **Code Study** prototype, disable it, enable **Interactive Code Notes**, and select the source folders again. Existing annotations and links remain readable.
+
+## Development
+
+Use Node.js 22 or later and pnpm.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -36,4 +43,4 @@ pnpm test
 pnpm build
 ```
 
-Build output is in `dist/interactive-code-notes/`. The source is licensed under [Apache 2.0](LICENSE). The editor uses CodeMirror, Lezer and JetBrains Mono. Their license notices are included with the release.
+Build output is in `dist/interactive-code-notes/`. For manual installation, copy `main.js`, `manifest.json` and `styles.css` from the [release](https://github.com/ColinLeeo/interactive-code-notes/releases/latest) into `.obsidian/plugins/interactive-code-notes/` in your vault. The source uses [Apache 2.0](LICENSE). The release includes third-party license notices.

@@ -1,3 +1,4 @@
+import { ui, kindLabel, folders, locale } from "./i18n";
 import { java } from "@codemirror/lang-java";
 import { python } from "@codemirror/lang-python";
 import { cpp } from "@codemirror/lang-cpp";
@@ -198,10 +199,9 @@ export function anchor(
 ): Anchor {
   const lines = source.split("\n");
   if (line < 1 || end < line || end > lines.length || end - line > 199)
-    throw Error("每次请选择 1 至 200 行。");
+    throw Error(ui.rangeError);
   const quote = lines.slice(line - 1, end).join("\n");
-  if (!quote.trim() || quote.length > 32000)
-    throw Error("请选择包含代码的行，选区最多 32,000 个字符。");
+  if (!quote.trim() || quote.length > 32000) throw Error(ui.quoteError);
   return {
     line,
     end,
@@ -250,10 +250,25 @@ export interface RecordNote {
   body: string;
   note: string;
 }
-export const prefix = "源码批注";
-export function notePath(path: string) {
+export function isAnnotationPath(path: string) {
+  return Object.values(folders).some((folder) => inside(path, folder));
+}
+
+// Reuse the existing note even when the user changes the app language.
+export function annotationFolder(
+  path: string,
+  hasFile: (path: string) => boolean,
+  hasFolder: (path: string) => boolean,
+) {
+  const preferred = folders[locale];
+  const other = preferred === folders.en ? folders.zh : folders.en;
+  if (hasFile(notePath(path, preferred))) return preferred;
+  if (hasFile(notePath(path, other))) return other;
+  return hasFolder(preferred) || !hasFolder(other) ? preferred : other;
+}
+export function notePath(path: string, folder: string = folders[locale]) {
   return (
-    prefix +
+    folder +
     "/" +
     path
       .split("/")
@@ -314,7 +329,7 @@ export function serialize(r: RecordNote, vault: string) {
   );
   return [
     "",
-    "## " + kind + " · " + title,
+    "## " + kindLabel(kind) + " · " + title,
     "",
     "<!-- interactive-code-notes " +
       encode({ id, path, anchor: a, kind }) +

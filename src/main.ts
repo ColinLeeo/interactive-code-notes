@@ -7,6 +7,7 @@ import {
   TFolder,
   MarkdownView,
   parseLinktext,
+  getLanguage,
   PluginSettingTab,
   Setting,
 } from "obsidian";
@@ -21,10 +22,12 @@ import {
   inScope,
   language,
   parse,
-  prefix,
+  isAnnotationPath,
+  annotationFolder,
   sourceUrls,
   inside,
 } from "./core";
+import { ui, useLanguage, kindLabel } from "./i18n";
 import { StudyView, TYPE } from "./view";
 
 export interface Row {
@@ -64,7 +67,7 @@ export class Picker extends SuggestModal<Row> {
 }
 export function report(err: unknown) {
   new Notice(
-    "源码研读 · " + (err instanceof Error ? err.message : String(err)),
+    ui.reader + " · " + (err instanceof Error ? err.message : String(err)),
     7000,
   );
 }
@@ -88,38 +91,33 @@ class Settings extends PluginSettingTab {
     let el = this.containerEl;
     el.empty();
     new Setting(el)
-      .setName("源码项目")
-      .setDesc("只索引所选目录内的源码。批注保存在资料库的「源码批注」目录。")
+      .setName(ui.projects)
+      .setDesc(ui.settingsScope)
       .addButton((b) =>
         b
-          .setButtonText("添加文件夹")
+          .setButtonText(ui.addFolder)
           .onClick(() => this.p.pickRoot(() => this.display())),
       );
     for (const path of this.p.config.roots)
       new Setting(el)
         .setName(path)
-        .setDesc("移除范围会保留源码和批注。")
+        .setDesc(ui.removeInfo)
         .addButton((b) =>
-          b.setButtonText("移除").onClick(async () => {
+          b.setButtonText(ui.remove).onClick(async () => {
             await this.p.remove(path);
             this.display();
           }),
         );
     new Setting(el)
-      .setName("Darcula 深色代码区")
+      .setName(ui.darkTheme)
       .addToggle((t) =>
         t.setValue(this.p.config.dark).onChange((v) => this.p.theme(v)),
       );
     new Setting(el)
-      .setName("索引")
-      .setDesc(
-        this.p.index.size +
-          " 个文件，" +
-          this.p.skipped +
-          " 个文件过大或无法读取。单文件上限 2 MiB。",
-      )
+      .setName(ui.index)
+      .setDesc(ui.indexStats(this.p.index.size, this.p.skipped))
       .addButton((b) =>
-        b.setButtonText("重新扫描").onClick(async () => {
+        b.setButtonText(ui.rescan).onClick(async () => {
           await this.p.scan();
           this.display();
         }),
@@ -146,6 +144,7 @@ export default class StudyPlugin extends Plugin {
       .filter((v): v is StudyView => v instanceof StudyView);
   }
   async onload() {
+    useLanguage(getLanguage());
     const saved = await this.loadData();
     this.config = {
       roots: Array.isArray(saved?.roots)
@@ -155,27 +154,27 @@ export default class StudyPlugin extends Plugin {
     };
     this.registerView(TYPE, (leaf) => new StudyView(leaf, this));
     this.addSettingTab(new Settings(this));
-    this.addRibbonIcon("file-code-2", "源码研读 · 打开源码", () =>
+    this.addRibbonIcon("file-code-2", ui.reader + " · " + ui.openSource, () =>
       this.choose(),
     );
     this.addCommand({
       id: "add",
-      name: "添加源码项目",
+      name: ui.addProject,
       callback: () => this.pickRoot(),
     });
     this.addCommand({
       id: "open",
-      name: "打开源码",
+      name: ui.openSource,
       callback: () => this.choose(),
     });
     this.addCommand({
       id: "search",
-      name: "搜索源码、批注与关联笔记",
+      name: ui.searchAll,
       callback: () => this.search(),
     });
     this.addCommand({
       id: "backlinks",
-      name: "查看当前笔记关联的源码",
+      name: ui.relatedSourceCommand,
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveViewOfType(MarkdownView)?.file;
         if (!file) return false;
@@ -191,21 +190,21 @@ export default class StudyPlugin extends Plugin {
     );
     this.addCommand({
       id: "scan",
-      name: "重新扫描源码目录",
+      name: ui.rescanCommand,
       callback: () => void this.scan().catch(report),
     });
     this.addCommand({
       id: "insert",
-      name: "插入源码引用",
+      name: ui.insertReference,
       editorCallback: (ed) =>
         this.search("", (path, line) =>
           ed.replaceSelection(link(path, line, line, this.app.vault.getName())),
         ),
     });
     for (const [id, name, fn] of [
-      ["comment", "添加源码批注", (v: StudyView) => v.write()],
-      ["references", "查看关联笔记", (v: StudyView) => v.context()],
-      ["copy", "复制选区链接", (v: StudyView) => v.copy()],
+      ["comment", ui.annotateSource, (v: StudyView) => v.write()],
+      ["references", ui.showNotes, (v: StudyView) => v.context()],
+      ["copy", ui.copySelection, (v: StudyView) => v.copy()],
     ] as const)
       this.addCommand({
         id,
@@ -224,8 +223,8 @@ export default class StudyPlugin extends Plugin {
             i
               .setTitle(
                 this.config.roots.includes(file.path)
-                  ? "研读此目录"
-                  : "添加为源码项目",
+                  ? ui.readFolder
+                  : ui.addAsProject,
               )
               .setIcon("folder-code")
               .onClick(() => this.add(file.path).catch(report)),
@@ -233,11 +232,11 @@ export default class StudyPlugin extends Plugin {
         if (file instanceof TFile && language(file.path))
           menu.addItem((i) =>
             i
-              .setTitle("在源码研读中打开")
+              .setTitle(ui.openInReader)
               .setIcon("file-code-2")
               .onClick(async () => {
                 if (!this.accept(file.path)) {
-                  new Notice("请先添加包含该文件的目录");
+                  new Notice(ui.addFolderFirst);
                   this.pickRoot();
                   return;
                 }
@@ -311,12 +310,12 @@ export default class StudyPlugin extends Plugin {
   }
   pickRoot(done?: () => void) {
     let folders = this.app.vault.getAllFolders(true);
-    new Picker(this.app, "选择资料库内的源码目录", (q) =>
+    new Picker(this.app, ui.chooseFolder, (q) =>
       folders
         .filter((d) => d.path.toLowerCase().includes(q))
         .map((d) => ({
           title: d.path,
-          sub: this.config.roots.includes(d.path) ? "已添加" : "添加为源码项目",
+          sub: this.config.roots.includes(d.path) ? ui.added : ui.addAsProject,
           run: async () => {
             await this.add(d.path, !done);
             done?.();
@@ -326,7 +325,7 @@ export default class StudyPlugin extends Plugin {
   }
   async add(path: string, pick = true) {
     if (!this.app.vault.getFolderByPath(path) && path !== "/")
-      throw Error("目录不存在");
+      throw Error(ui.folderMissing);
     if (!this.config.roots.includes(path)) {
       this.config.roots.push(path);
       await this.saveData(this.config);
@@ -347,10 +346,10 @@ export default class StudyPlugin extends Plugin {
       .filter((f) => this.accept(f.path) && (!root || inside(f.path, root)))
       .sort((a, b) => a.path.localeCompare(b.path));
     if (!files.length) {
-      new Notice("目录中未发现可读源码。右键其他文件夹添加项目。");
+      new Notice(ui.noSources);
       return;
     }
-    new Picker(this.app, "打开源码 · 输入文件名或路径", (q) =>
+    new Picker(this.app, ui.findSource, (q) =>
       files
         .filter((f) => f.path.toLowerCase().includes(q))
         .slice(0, 100)
@@ -373,11 +372,11 @@ export default class StudyPlugin extends Plugin {
         (f) =>
           this.accept(f.path) ||
           (f.extension === "md" &&
-            (this.config.roots.length > 0 || inside(f.path, prefix))),
+            (this.config.roots.length > 0 || isAnnotationPath(f.path))),
       );
     files.sort(
       (a, b) =>
-        Number(inside(b.path, prefix)) - Number(inside(a.path, prefix)) ||
+        Number(isAnnotationPath(b.path)) - Number(isAnnotationPath(a.path)) ||
         Number(a.extension === "md") - Number(b.extension === "md"),
     );
     let then = performance.now();
@@ -391,15 +390,7 @@ export default class StudyPlugin extends Plugin {
     }
     if (gen !== this.generation) return;
     this.refresh();
-    if (announce)
-      new Notice(
-        "已解析 " +
-          this.index.size +
-          " 个源码文件" +
-          (this.skipped
-            ? "，跳过 " + this.skipped + " 个过大或无法读取的文件"
-            : ""),
-      );
+    if (announce) new Notice(ui.scanResult(this.index.size, this.skipped));
   }
   private drop(path: string) {
     this.rev.set(path, (this.rev.get(path) || 0) + 1);
@@ -411,7 +402,7 @@ export default class StudyPlugin extends Plugin {
     const path = file.path;
     if (
       (file.extension !== "md" && !this.accept(path)) ||
-      (!this.config.roots.length && !inside(path, prefix))
+      (!this.config.roots.length && !isAnnotationPath(path))
     )
       return;
     window.clearTimeout(this.updates.get(path));
@@ -449,7 +440,7 @@ export default class StudyPlugin extends Plugin {
       rev = (this.rev.get(path) || 0) + 1;
     this.rev.set(path, rev);
     try {
-      if (file.stat.size > maxBytes && !inside(path, prefix)) {
+      if (file.stat.size > maxBytes && !isAnnotationPath(path)) {
         this.drop(path);
         if (file.extension !== "md") this.skipped++;
         return;
@@ -466,7 +457,7 @@ export default class StudyPlugin extends Plugin {
       )
         return;
       if (file.extension === "md") {
-        const rec = inside(path, prefix) ? records(text, path) : [];
+        const rec = isAnnotationPath(path) ? records(text, path) : [];
         if (rec.length) this.notes.set(path, rec);
         else this.notes.delete(path);
         const found: Ref[] = sourceUrls(text)
@@ -535,10 +526,11 @@ export default class StudyPlugin extends Plugin {
       });
     };
     for (const r of this.refs.get(file.path) || [])
-      add(r.path, r.line, r.end, "笔记引用", r.id);
+      add(r.path, r.line, r.end, ui.noteReference, r.id);
     for (const [path, index] of this.index)
       for (const r of index.refs)
-        if (pointsTo(r.target, path)) add(path, r.line, r.line, "源码注释");
+        if (pointsTo(r.target, path))
+          add(path, r.line, r.line, ui.sourceComment);
     for (const rec of this.allNotes()) {
       if (
         rec.note === file.path ||
@@ -550,7 +542,7 @@ export default class StudyPlugin extends Plugin {
           rec.path,
           rec.anchor.line,
           rec.anchor.end,
-          "批注 · " + rec.kind,
+          ui.annotation + " · " + kindLabel(rec.kind),
           rec.id,
         );
     }
@@ -566,17 +558,17 @@ export default class StudyPlugin extends Plugin {
     if (rows.length)
       this.action = view.addAction(
         "file-code-2",
-        "关联源码 · " + rows.length,
+        ui.relatedSource + " · " + rows.length,
         () => this.showBacklinks(file),
       );
   }
   showBacklinks(file: TFile) {
     const rows = this.backlinks(file);
     if (!rows.length) {
-      new Notice("当前笔记还没有关联源码");
+      new Notice(ui.noRelatedSource);
       return;
     }
-    new Picker(this.app, "关联源码 · " + file.basename, (q) =>
+    new Picker(this.app, ui.relatedSource + " · " + file.basename, (q) =>
       rows.filter((r) => (r.title + r.sub).toLowerCase().includes(q)),
     ).open();
   }
@@ -612,8 +604,8 @@ export default class StudyPlugin extends Plugin {
   }
   async open(path: string, line = 1, end = line, id = "") {
     const f = this.app.vault.getFileByPath(path);
-    if (!f || !this.accept(path)) throw Error("文件不存在或未添加其源码目录。");
-    if (f.stat.size > maxBytes) throw Error("只支持 2 MiB 以内的源码。");
+    if (!f || !this.accept(path)) throw Error(ui.sourceMissing);
+    if (f.stat.size > maxBytes) throw Error(ui.tooLarge);
     const workspace = this.app.workspace;
     let leaf =
       this.views.find((v) => v.path === path)?.leaf || workspace.getLeaf("tab");
@@ -627,10 +619,10 @@ export default class StudyPlugin extends Plugin {
   }
   async follow(p: Record<string, string>) {
     if (p.vault && p.vault !== this.app.vault.getName())
-      throw Error("该链接属于其他资料库。");
+      throw Error(ui.wrongVault);
     const r = p.id ? this.allNotes().find((n) => n.id === p.id) : null;
     if (p.id && !r) {
-      new Notice("批注尚未载入或已移除，请完成扫描后重试。");
+      new Notice(ui.missingAnnotation);
       return;
     }
     await this.open(
@@ -646,6 +638,15 @@ export default class StudyPlugin extends Plugin {
   related(path: string) {
     return [...this.refs.values()].flat().filter((r) => r.path === path);
   }
+  annotationFile(path: string) {
+    const vault = this.app.vault;
+    const folder = annotationFolder(
+      path,
+      (candidate) => !!vault.getFileByPath(candidate),
+      (candidate) => !!vault.getFolderByPath(candidate),
+    );
+    return { folder, note: notePath(path, folder) };
+  }
   save(
     path: string,
     source: string,
@@ -658,10 +659,10 @@ export default class StudyPlugin extends Plugin {
       const vault = this.app.vault;
       const file = vault.getFileByPath(path);
       if (!file || !this.accept(path) || !body.trim())
-        throw Error("请确认文件范围并填写批注。");
+        throw Error(ui.checkAnnotation);
       if ((await vault.read(file)).replace(/\r\n?/g, "\n") !== source)
-        throw Error("源码刚刚变化，请重新核对选区后保存。");
-      const note = notePath(path);
+        throw Error(ui.sourceChanged);
+      const { folder, note } = this.annotationFile(path);
       const record: RecordNote = {
         id: crypto.randomUUID(),
         path,
@@ -675,13 +676,13 @@ export default class StudyPlugin extends Plugin {
         body: body.trim(),
         note,
       };
-      if (!vault.getFolderByPath(prefix)) await vault.createFolder(prefix);
+      if (!vault.getFolderByPath(folder)) await vault.createFolder(folder);
       const entry = serialize(record, vault.getName());
       let md = vault.getFileByPath(note);
       if (!md)
         md = await vault.create(
           note,
-          "# " + file.name + " 研读批注\n\n`" + path + "`\n" + entry,
+          "# " + ui.noteTitle(file.name) + "\n\n`" + path + "`\n" + entry,
         );
       else
         await vault.process(md, (t) => {
@@ -689,7 +690,7 @@ export default class StudyPlugin extends Plugin {
             !t.includes("`" + path + "`") &&
             !records(t, note).some((r) => r.path === path)
           )
-            throw Error("已存在同名非批注文件。");
+            throw Error(ui.noteConflict);
           return t.trimEnd() + "\n" + entry;
         });
       await this.readOne(md, this.generation);
@@ -706,64 +707,58 @@ export default class StudyPlugin extends Plugin {
     if (!this.config.roots.length) return this.pickRoot();
     const run = (path: string, line: number) => () =>
       insert ? insert(path, line) : this.open(path, line);
-    new Picker(
-      this.app,
-      insert ? "选择要引用的文件或方法" : "搜索源码、批注与关联笔记",
-      (q) => {
-        const exact: Row[] = [],
-          rest: Row[] = [],
-          notes: Row[] = [];
-        for (const [path, idx] of this.index) {
-          if (path.toLowerCase().includes(q) && rest.length < 90)
-            rest.push({
-              title: path.split("/").pop()!,
-              sub: path,
-              run: run(path, 1),
+    new Picker(this.app, insert ? ui.chooseReference : ui.searchAll, (q) => {
+      const exact: Row[] = [],
+        rest: Row[] = [],
+        notes: Row[] = [];
+      for (const [path, idx] of this.index) {
+        if (path.toLowerCase().includes(q) && rest.length < 90)
+          rest.push({
+            title: path.split("/").pop()!,
+            sub: path,
+            run: run(path, 1),
+          });
+        if (q)
+          for (const s of idx.symbols) {
+            if (!s.name.toLowerCase().includes(q)) continue;
+            const rows = s.name.toLowerCase() === q ? exact : rest;
+            if (rows.length < 90)
+              rows.push({
+                title: s.signature,
+                sub: path + " · L" + s.line,
+                run: run(path, s.line),
+              });
+          }
+      }
+      if (!insert) {
+        for (const n of this.allNotes())
+          if ((n.body + n.anchor.signature + n.path).toLowerCase().includes(q))
+            notes.push({
+              title: kindLabel(n.kind) + " · " + n.body.slice(0, 68),
+              sub: n.anchor.signature || n.path,
+              run: () => this.open(n.path, n.anchor.line, n.anchor.end, n.id),
             });
-          if (q)
-            for (const s of idx.symbols) {
-              if (!s.name.toLowerCase().includes(q)) continue;
-              const rows = s.name.toLowerCase() === q ? exact : rest;
-              if (rows.length < 90)
-                rows.push({
-                  title: s.signature,
-                  sub: path + " · L" + s.line,
-                  run: run(path, s.line),
-                });
-            }
-        }
-        if (!insert) {
-          for (const n of this.allNotes())
-            if (
-              (n.body + n.anchor.signature + n.path).toLowerCase().includes(q)
-            )
-              notes.push({
-                title: n.kind + " · " + n.body.slice(0, 68),
-                sub: n.anchor.signature || n.path,
-                run: () => this.open(n.path, n.anchor.line, n.anchor.end, n.id),
-              });
-          for (const [path, refs] of this.refs)
-            if (
-              path.toLowerCase().includes(q) ||
-              refs.some((r) =>
-                (
-                  r.path +
-                  " " +
-                  (enclosingFor(this.index.get(r.path), r.line) || "")
-                )
-                  .toLowerCase()
-                  .includes(q),
+        for (const [path, refs] of this.refs)
+          if (
+            path.toLowerCase().includes(q) ||
+            refs.some((r) =>
+              (
+                r.path +
+                " " +
+                (enclosingFor(this.index.get(r.path), r.line) || "")
               )
+                .toLowerCase()
+                .includes(q),
             )
-              notes.push({
-                title: path,
-                sub: "引用源码的笔记",
-                run: () => this.app.workspace.openLinkText(path, "", true),
-              });
-        }
-        return [...exact.slice(0, 35), ...notes.slice(0, 25), ...rest];
-      },
-    ).open();
+          )
+            notes.push({
+              title: path,
+              sub: ui.noteWithReference,
+              run: () => this.app.workspace.openLinkText(path, "", true),
+            });
+      }
+      return [...exact.slice(0, 35), ...notes.slice(0, 25), ...rest];
+    }).open();
   }
 }
 function enclosingFor(parsed: Parsed | undefined, l: number) {

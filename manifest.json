@@ -1,7 +1,7 @@
 {
   "id": "interactive-code-notes",
   "name": "Interactive Code Notes",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "minAppVersion": "1.15.1",
   "description": "Read source files, annotate lines in Markdown, and follow links between code and notes.",
   "author": "ColinLeeo",

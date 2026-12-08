@@ -22,6 +22,11 @@ def bundle(archive, directory):
 with ZipFile(release / f'{plugin_id}-{version}.zip', 'w', ZIP_DEFLATED) as archive:
     bundle(archive, plugin_id)
 
+skill_dir = base / 'skills' / plugin_id
+with ZipFile(release / f'{plugin_id}-skill.zip', 'w', ZIP_DEFLATED) as archive:
+    for name in ['SKILL.md', 'scripts/source_link.py']:
+        archive.write(skill_dir / name, f'{plugin_id}/{name}')
+
 if demo:
     if demo.name != 'CodeStudyDemo':
         parser.error('--demo expects the dedicated CodeStudyDemo fixture')
